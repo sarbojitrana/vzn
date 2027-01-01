@@ -1,0 +1,5 @@
+/vzn
+/bin/
+.env
+# local style reference, not part of the project
+/screenshot-*.png
