@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/sarbojitrana/vzn/internal/display"
 	"github.com/sarbojitrana/vzn/internal/reason"
 )
 
@@ -121,12 +122,7 @@ func (c *call) shown(name string) string {
 	if !c.terminal {
 		return name
 	}
-	return strings.Map(func(r rune) rune {
-		if r < ' ' || r >= 0x7f && r < 0xa0 {
-			return '?'
-		}
-		return r
-	}, name)
+	return display.Clean(name)
 }
 
 // flags holds parsed options: the value is "" for those that take none.

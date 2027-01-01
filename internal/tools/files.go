@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
+	"github.com/sarbojitrana/vzn/internal/display"
 	"github.com/sarbojitrana/vzn/internal/reason"
 )
 
@@ -76,24 +76,25 @@ func readDir(dir string, all bool) ([]entry, error) {
 	return out, err
 }
 
-// label is the name to show, and how wide it is without colour codes.
-func (c *call) label(e entry) (string, int) {
+func (c *call) label(e entry) display.Cell {
 	name := c.shown(e.name)
-	width := utf8.RuneCountInString(name)
+	width := display.WidthOf(name)
 	switch {
 	case e.info.IsDir():
-		name = strings.TrimSuffix(name, "/")
-		return c.colour(blue, name) + "/", utf8.RuneCountInString(name) + 1
+		if trimmed := strings.TrimSuffix(name, "/"); trimmed != name {
+			name, width = trimmed, width-1
+		}
+		return display.Cell{Text: c.colour(blue, name) + "/", Width: width + 1}
 	case e.info.Mode()&fs.ModeSymlink != 0:
-		return name + "@", width + 1
+		return display.Cell{Text: name + "@", Width: width + 1}
 	}
-	return name, width
+	return display.Cell{Text: name, Width: width}
 }
 
 func (c *call) list(f flags, entries []entry) {
 	if f.has('l') {
 		for _, e := range entries {
-			name, _ := c.label(e)
+			name := c.label(e).Text
 			if target, err := os.Readlink(e.path); err == nil {
 				name = c.shown(e.name) + " -> " + c.shown(target)
 			}
@@ -101,24 +102,16 @@ func (c *call) list(f flags, entries []entry) {
 		}
 		return
 	}
-	labels, widths, widest := make([]string, len(entries)), make([]int, len(entries)), 0
+	cells := make([]display.Cell, len(entries))
 	for i, e := range entries {
-		labels[i], widths[i] = c.label(e)
-		widest = max(widest, widths[i])
+		cells[i] = c.label(e)
 	}
-	columns := 1
+	width := 1 // one column
 	if c.terminal && !f.has('1') {
-		columns = max(1, c.width/(widest+2))
+		width = c.width
 	}
-	rows := (len(entries) + columns - 1) / columns
-	for row := range rows {
-		for i := row; i < len(entries); i += rows { // down, then across
-			c.printf("%s", labels[i])
-			if i+rows < len(entries) {
-				c.printf("%*s", widest+2-widths[i], "")
-			}
-		}
-		c.printf("\n")
+	for _, row := range display.Columns(cells, width) {
+		c.printf("%s\n", row)
 	}
 }
 
@@ -138,8 +131,7 @@ func runTree(c *call) int {
 	if err != nil {
 		return c.fail("%s: %s", root, reason.Of(err))
 	}
-	top, _ := c.label(entry{root, root, info})
-	c.printf("%s\n", top)
+	c.printf("%s\n", c.label(entry{root, root, info}).Text)
 	status := 0
 	var show func(dir, indent string)
 	show = func(dir, indent string) {
@@ -152,8 +144,7 @@ func runTree(c *call) int {
 			if i == len(entries)-1 {
 				branch, below = "└── ", "    "
 			}
-			name, _ := c.label(e)
-			c.printf("%s%s%s\n", indent, branch, name)
+			c.printf("%s%s%s\n", indent, branch, c.label(e).Text)
 			if e.info.IsDir() { // false for links, which could loop
 				show(e.path, indent+below)
 			}

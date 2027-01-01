@@ -27,13 +27,14 @@ type Session struct {
 	// Exited is set by `exit`.
 	Exited bool
 
-	cwd      string
-	vars     map[string]string
-	exported map[string]bool
-	status   int
-	history  []string
-	sourcing int          // depth of nested `source`
-	stop     *atomic.Bool // Ctrl-C ended a program, so skip the rest of the line
+	cwd         string
+	vars        map[string]string
+	exported    map[string]bool
+	status      int
+	history     []string
+	sourcing    int // depth of nested `source`
+	historyFile string
+	stop        *atomic.Bool // Ctrl-C ended a program, so skip the rest of the line
 }
 
 // New returns a session that starts in cwd with the given "NAME=value" environment.
@@ -59,13 +60,6 @@ func (s *Session) Prompt() string {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	return s.vars["USER"] + "@" + host + ":" + dir + "$ "
-}
-
-// Remember adds a line to the history.
-func (s *Session) Remember(line string) {
-	if strings.TrimSpace(line) != "" {
-		s.history = append(s.history, line)
-	}
 }
 
 // Exec runs one line and returns its exit status. Cancelling ctx, as Ctrl-C does,

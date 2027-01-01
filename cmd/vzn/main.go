@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/sarbojitrana/vzn/internal/editor"
 	"github.com/sarbojitrana/vzn/internal/reason"
 	"github.com/sarbojitrana/vzn/internal/shell"
 	"github.com/sarbojitrana/vzn/internal/tools"
@@ -65,7 +66,7 @@ func run() (int, error) {
 		}
 		return status, err
 	case !term.IsTerminal(int(os.Stdin.Fd())):
-		return readLines(s, func(line string) int { return s.Exec(ctx, line) }, func() {})
+		return readLines(s, func(line string) int { return s.Exec(ctx, line) }, func() (string, error) { return readLine(os.Stdin) })
 	}
 	return interactive(ctx, s)
 }
@@ -78,20 +79,23 @@ func interactive(ctx context.Context, s *shell.Session) (int, error) {
 	// Ctrl-C must stop the line that is running, not the shell. Programs get the
 	// normal behaviour back when they start.
 	var mu sync.Mutex
-	var stop context.CancelFunc // nil while waiting at the prompt
+	var stop context.CancelFunc // nil between lines
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGQUIT)
 	go func() {
 		for sig := range signals {
 			mu.Lock()
-			if stop == nil {
-				fmt.Print("\n" + s.Prompt()) // the terminal has already dropped the line
-			} else if sig == syscall.SIGINT {
+			if stop != nil && sig == syscall.SIGINT {
 				stop()
 			}
 			mu.Unlock()
 		}
 	}()
+	tty := int(os.Stdin.Fd())
+	normal, err := term.GetState(tty)
+	if err != nil {
+		return 1, err
+	}
 	exec := func(line string) int {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -103,28 +107,40 @@ func interactive(ctx context.Context, s *shell.Session) (int, error) {
 			stop = nil
 			mu.Unlock()
 		}()
-		return s.Exec(ctx, line)
+		status := s.Exec(ctx, line)
+		if status > 128 { // a program that was killed may have left the terminal unusable
+			term.Restore(tty, normal)
+		}
+		return status
 	}
 
 	if home := os.Getenv("HOME"); home != "" {
+		s.LoadHistory(filepath.Join(home, ".vzn_history"))
 		_, err := s.Source(ctx, filepath.Join(home, ".vznrc"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			fmt.Fprintf(os.Stderr, "vzn: .vznrc: %s\n", reason.Of(err))
 		}
 	}
-	status, err := readLines(s, exec, func() { fmt.Print(s.Prompt()) })
-	if !s.Exited {
-		fmt.Println() // after Ctrl-D
+	read := func() (string, error) { // for terminals that can't move the cursor
+		fmt.Print(s.Prompt())
+		return readLine(os.Stdin)
 	}
-	return status, err
+	if t := os.Getenv("TERM"); t != "" && t != "dumb" && term.IsTerminal(int(os.Stdout.Fd())) {
+		ed := editor.New(os.Stdin, os.Stdout)
+		ed.History, ed.Complete = s.History, s.Complete
+		read = func() (string, error) { return ed.ReadLine(s.Prompt()) }
+	}
+	return readLines(s, exec, read)
 }
 
-// readLines runs each line of standard input until it ends or the shell exits.
-func readLines(s *shell.Session, exec func(string) int, prompt func()) (int, error) {
+// readLines runs lines until there are no more or the shell exits.
+func readLines(s *shell.Session, exec func(string) int, read func() (string, error)) (int, error) {
 	status := 0
 	for !s.Exited {
-		prompt()
-		line, err := readLine(os.Stdin)
+		line, err := read()
+		if errors.Is(err, editor.ErrInterrupted) {
+			continue
+		}
 		if line != "" {
 			s.Remember(line)
 			status = exec(line)

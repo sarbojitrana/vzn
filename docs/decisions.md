@@ -28,3 +28,7 @@ run it.
 
 **Only the terminal's basic colours.** Each terminal theme defines those itself, so vzn matches
 the computer it's on.
+
+**The line editor is vzn's own.** It reads one byte at a time, so that anything typed early stays
+in the terminal for the program that the line starts. It only needs a terminal that can move the
+cursor up and right; with `TERM=dumb` vzn uses plain input.

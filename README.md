@@ -31,7 +31,20 @@ It works on Linux. macOS is untested.
 Type `help` for the commands. `which ls` tells you whose `ls` you get, and `builtin ls` always
 runs vzn's. Lines in `~/.vznrc` run when an interactive shell starts.
 
-Not supported yet: arrow-key history and tab completion, background jobs (`&`, Ctrl-Z),
+| Key | What it does |
+|---|---|
+| Tab | Complete a command, file or `$VARIABLE`, or list the possibilities |
+| ↑ ↓ | Earlier and later lines |
+| Ctrl-R | Search earlier lines; again for an older match |
+| Ctrl-A, Ctrl-E | Start and end of the line |
+| Ctrl-← Ctrl-→ | Move by a word |
+| Ctrl-W, Ctrl-U, Ctrl-K | Delete the word before, everything before, everything after |
+| Ctrl-L | Clear the screen |
+
+Pasted text never runs until you press Enter. History is kept in `~/.vzn_history`; start a line
+with a space to keep it out.
+
+Not supported yet: background jobs (`&`, Ctrl-Z),
 `$(...)`, `( )`, `<<`, aliases, and `if` or `for`.
 
 ## Code
@@ -41,6 +54,7 @@ Not supported yet: arrow-key history and tab completion, background jobs (`&`, C
 | `internal/syntax` | Turns a line of text into a tree |
 | `internal/shell` | Expands and runs that tree; holds the commands that change the shell itself |
 | `internal/tools` | The included versions of common commands |
+| `internal/editor` | Reads a line with editing, history and completion |
 | `cmd/vzn` | The program: prompt, Ctrl-C and startup |
 
 The reasons behind the design are in [docs/decisions.md](docs/decisions.md).
