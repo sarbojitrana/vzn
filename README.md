@@ -1,38 +1,46 @@
 # vzn
 
-A portfolio you explore through a shell. vzn is a small Unix-like shell written from
-scratch in Go: pipes, redirection, variables, patterns and about 35 commands, all running
-against an in-memory file tree. Standalone tools such as
-[project-view](https://github.com/sarbojitrana/project-view) are built in.
+A small Unix shell, written from scratch in Go.
 
-It will be reachable from a website and over SSH. So far it runs in your own terminal:
-
-```bash
-go run ./cmd/vzn
-go run ./cmd/vzn -c 'grep -rli redis . | sort'
-go test -race ./...
+```
+$ vzn
+me@laptop:~$ grep -rl TODO src | sort | head -3
 ```
 
-For now this needs project-view checked out next to it, at `../project-view`. Locally, vzn
-shows the projects you chose with `project-view configure`.
+It runs the programs on your computer, with pipes, redirection, variables, quoting, patterns
+and `&&`, `||` and `;`. It also includes its own versions of 23 common commands, such as `ls`,
+`grep` and `sort`. They are used only when the system has no program of that name, so a single
+vzn file is a usable system by itself.
 
-## How it's put together
+## Install
+
+```bash
+go install github.com/sarbojitrana/vzn/cmd/vzn@latest
+```
+
+It works on Linux. macOS is untested.
+
+## Use
+
+| Command | What it does |
+|---|---|
+| `vzn` | Start an interactive shell |
+| `vzn -c 'line'` | Run one line |
+| `vzn file` | Run the lines of a file |
+
+Type `help` for the commands. `which ls` tells you whose `ls` you get, and `builtin ls` always
+runs vzn's. Lines in `~/.vznrc` run when an interactive shell starts.
+
+Not supported yet: arrow-key history and tab completion, background jobs (`&`, Ctrl-Z),
+`$(...)`, `( )`, `<<`, aliases, and `if` or `for`.
+
+## Code
 
 | Path | What it does |
 |---|---|
-| `content/root/` | The files visitors see. Add a file here and it appears in the shell |
 | `internal/syntax` | Turns a line of text into a tree |
-| `internal/vfs` | The read-only file tree, plus a private `/tmp` for each visitor |
-| `internal/shell` | Expands and runs that tree; holds every command |
-| `internal/apps` | Connects standalone tools, such as project-view |
-| `cmd/vzn` | Runs the shell locally |
+| `internal/shell` | Expands and runs that tree; holds the commands that change the shell itself |
+| `internal/tools` | The included versions of common commands |
+| `cmd/vzn` | The program: prompt, Ctrl-C and startup |
 
-## Why visitors can't escape
-
-There is nothing to escape to. The shell's own commands are Go functions working on a tree in memory. They
-never start a process or open a file on the server, and a test fails if the shell ever
-imports a package that could. Built-in tools do run with the server's access, so each one is
-connected by hand and takes as little from visitors as possible. Time, memory and output are limited for every line.
-
-The plan is in [docs/plan.md](docs/plan.md) and the reasons behind it in
-[docs/decisions.md](docs/decisions.md).
+The reasons behind the design are in [docs/decisions.md](docs/decisions.md).

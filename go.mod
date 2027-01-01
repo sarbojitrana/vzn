@@ -2,6 +2,6 @@ module github.com/sarbojitrana/vzn
 
 go 1.27.5
 
-require github.com/sarbojitrana/project-view v0.0.0
+require golang.org/x/term v0.49.0
 
-replace github.com/sarbojitrana/project-view => ../project-view
+require golang.org/x/sys v0.51.0 // indirect
