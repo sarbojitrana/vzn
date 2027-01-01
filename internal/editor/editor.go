@@ -68,6 +68,8 @@ func New(in, out *os.File) *Editor {
 const (
 	pasteOn  = "\x1b[?2004h" // asks the terminal to mark pasted text
 	pasteOff = "\x1b[?2004l"
+
+	promptStart = "\x1b]133;A\a" // tells the terminal that a prompt starts here
 )
 
 // ReadLine shows the prompt and returns the line. It returns io.EOF for Ctrl-D on
@@ -95,7 +97,7 @@ func (e *Editor) read(prompt string) (string, error) {
 	// the left. The spaces then run onto a new line, which leaves that output, and a
 	// mark, in place. Otherwise they fit exactly, and the prompt covers the mark.
 	w, _ := e.size()
-	io.WriteString(e.out, "\x1b[7m%\x1b[0m"+strings.Repeat(" ", w-1)+"\r")
+	io.WriteString(e.out, "\x1b[7m%\x1b[0m"+strings.Repeat(" ", w-1)+"\r"+promptStart)
 	e.draw()
 
 	for {

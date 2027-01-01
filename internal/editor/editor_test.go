@@ -79,7 +79,12 @@ func (s *screen) Write(p []byte) (int, error) {
 }
 
 func (s *screen) escape(in *bufio.Reader) {
-	in.ReadByte() // [
+	if b, _ := in.ReadByte(); b == ']' { // a message to the terminal, which shows nothing
+		if msg, err := in.ReadString('\a'); err != nil {
+			s.t.Errorf("message %q has no end", msg)
+		}
+		return
+	}
 	arg, n := "", 0
 	for {
 		b, _ := in.ReadByte()

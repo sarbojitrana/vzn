@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -128,7 +129,20 @@ func interactive(ctx context.Context, s *shell.Session) (int, error) {
 	if t := os.Getenv("TERM"); t != "" && t != "dumb" && term.IsTerminal(int(os.Stdout.Fd())) {
 		ed := editor.New(os.Stdin, os.Stdout)
 		ed.History, ed.Complete = s.History, s.Complete
-		read = func() (string, error) { return ed.ReadLine(s.Prompt()) }
+		// Tell the terminal which folder this is, and where output starts and ends.
+		// Many use that, such as to open a new tab in the same folder.
+		host, _ := os.Hostname()
+		read = func() (string, error) {
+			fmt.Printf("\x1b]7;%s\a", &url.URL{Scheme: "file", Host: host, Path: s.Dir()})
+			return ed.ReadLine(s.Prompt())
+		}
+		quiet := exec
+		exec = func(line string) int {
+			fmt.Print("\x1b]133;C\a")
+			status := quiet(line)
+			fmt.Printf("\x1b]133;D;%d\a", status)
+			return status
+		}
 	}
 	return readLines(s, exec, read)
 }

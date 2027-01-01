@@ -2,7 +2,7 @@
 
 Build bin/vzn first. Needs vim. Run: python3 test/terminal.py
 """
-import fcntl, os, pty, select, shutil, struct, sys, tempfile, termios, time
+import fcntl, os, pty, re, select, shutil, struct, sys, tempfile, termios, time
 
 V = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "vzn")
 H = tempfile.mkdtemp()  # HOME for the test
@@ -16,12 +16,12 @@ class T:
         s.pid,s.fd=pty.fork()
         if s.pid==0:
             os.chdir(H); os.execve(V,[V],{'HOME':H,'USER':'me','PATH':'/usr/bin:/bin','TERM':term})
-        fcntl.ioctl(s.fd,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0)); s.b=''
+        fcntl.ioctl(s.fd,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0)); s.b=s.raw=''
     def until(s,w,t=8):
         end=time.time()+t
         while w not in s.b:
             if time.time()>end: print('FAIL waiting for',repr(w),'have',repr(s.b[-500:])); os.kill(s.pid,9); sys.exit(1)
-            if select.select([s.fd],[],[],.1)[0]: s.b=(s.b+os.read(s.fd,65536).decode(errors='replace')).replace('\x1b[?2004l','')
+            if select.select([s.fd],[],[],.1)[0]: d=os.read(s.fd,65536).decode(errors='replace'); s.raw+=d; s.b=re.sub('\x1b\\[\\?2004l|\x1b][^\x07]*\x07','',s.b+d)
         i=s.b.index(w)+len(w); r,s.b=s.b[:i],s.b[i:]; return r
     def send(s,x): os.write(s.fd,x.encode())
     def end(s): return os.waitstatus_to_exitcode(os.waitpid(s.pid,0)[1])
@@ -41,9 +41,10 @@ run('sleep 1\recho typed early\r','typed early\r\n'); print('ok typing ahead')
 t.send('read-nothing; cat\r'); time.sleep(.4); t.send('to cat\n\x04'); t.until('to cat\r\nto cat\r\n'); t.until(ON); print('ok programs still get normal input')
 t.send("stty raw -echo; /bin/sh -c 'kill -9 $$'\r"); t.until(ON); run('stty -a | grep -o " icanon"\r',' icanon\r\n'); print('ok terminal repaired after a killed program')
 t.send('\x1b[200~echo one\necho two\x1b[201~'); time.sleep(.4); t.send('\r'); t.until('\r\none\r\ntwo\r\n'); t.until(ON); print('ok paste waits for enter')
+t.send('cd "docs"; echo out; false\r'); t.until('\r\nout\r\n'); t.until(ON); assert re.search('\x1b]133;C\x07out\r\n\x1b]133;D;1\x07\x1b]7;file://[^\x07]*/docs\x07.*\x1b]133;A\x07',t.raw), repr(t.raw[-400:]); run('cd\r'); print('ok folder and command marks')
 t.send('exit\r'); assert t.end()==0; print('ok exit')
 assert 'echo fine\n' in open(H+'/.vzn_history').read()
 t=T(); t.until(ON); run('\x12fine\r','fine\r\n'); print('ok history survives a restart, ctrl-r')
 t.send('\x04'); assert t.end()==0; print('ok ctrl-d')
-t=T('dumb'); t.until('$ '); t.send('echo plain\n'); t.until('plain\r\nplain\r\n'); t.send('exit\n'); assert t.end()==0; print('ok simple terminals')
+t=T('dumb'); t.until('$ '); t.send('echo plain\n'); r=t.until('plain\r\nplain\r\n'); assert '\x1b' not in t.raw; t.send('exit\n'); assert t.end()==0; print('ok simple terminals')
 shutil.rmtree(H)

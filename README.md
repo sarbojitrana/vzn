@@ -44,6 +44,9 @@ runs vzn's. Lines in `~/.vznrc` run when an interactive shell starts.
 Pasted text never runs until you press Enter. History is kept in `~/.vzn_history`; start a line
 with a space to keep it out.
 
+vzn tells the terminal its folder and where each command's output starts, so terminals that
+support this can open a new tab in the same folder or jump between prompts.
+
 Not supported yet: background jobs (`&`, Ctrl-Z),
 `$(...)`, `( )`, `<<`, aliases, and `if` or `for`.
 

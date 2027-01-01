@@ -49,6 +49,9 @@ func New(cwd string, environ []string) *Session {
 	return s
 }
 
+// Dir is the current directory.
+func (s *Session) Dir() string { return s.cwd }
+
 // Prompt is the text to show before reading the next line.
 func (s *Session) Prompt() string {
 	dir := s.cwd

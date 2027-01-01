@@ -29,6 +29,10 @@ run it.
 **Only the terminal's basic colours.** Each terminal theme defines those itself, so vzn matches
 the computer it's on.
 
+**The terminal is told what the shell is doing.** vzn announces the folder (OSC 7) and where each
+prompt and each command's output starts and ends (OSC 133). Both are common conventions.
+Terminals that don't know them ignore them.
+
 **The line editor is vzn's own.** It reads one byte at a time, so that anything typed early stays
 in the terminal for the program that the line starts. It only needs a terminal that can move the
 cursor up and right; with `TERM=dumb` vzn uses plain input.
