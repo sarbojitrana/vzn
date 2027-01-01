@@ -223,3 +223,17 @@ func TestCatDoesNotWait(t *testing.T) {
 	}
 	inW.Close()
 }
+
+func TestMemoryLimit(t *testing.T) {
+	old := maxHeld
+	maxHeld = 1000
+	t.Cleanup(func() { maxHeld = old })
+	for name, in := range map[string]string{"one long line": strings.Repeat("x", 5000), "many lines": strings.Repeat("x\n", 500), "both": "a\n" + strings.Repeat("x", 5000)} {
+		if got, status := run(0, in, "sort"); got != "sort: -: not enough memory for this input\n" || status != 1 {
+			t.Errorf("%s: %.80q (%d)", name, got, status)
+		}
+	}
+	if got, _ := run(0, strings.Repeat("x\n", 5000), "uniq"); got != "x\n" { // needs no memory
+		t.Errorf("uniq: %.80q", got)
+	}
+}

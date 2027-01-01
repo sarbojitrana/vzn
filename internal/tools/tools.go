@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
+	"syscall"
 
 	"golang.org/x/term"
 
@@ -202,11 +205,43 @@ func (c *call) input(name string, fn func(string, io.Reader) error) error {
 	return fn(name, f)
 }
 
+// maxHeld is how much input a tool may hold at once. Under a memory limit, such as
+// one set with ulimit -d, Go can only crash when it runs out, so stop well before.
+var maxHeld = func() uint64 {
+	var limit syscall.Rlimit
+	err := syscall.Getrlimit(syscall.RLIMIT_DATA, &limit)
+	if err != nil || limit.Cur > math.MaxInt64 { // no limit
+		return math.MaxUint64
+	}
+	debug.SetMemoryLimit(int64(limit.Cur / 2)) // clean up sooner
+	// Measured: Go takes 41 MB of the limit before reading anything. Input needs up
+	// to 4 times its size, for copies and what hasn't been cleaned up yet.
+	const fixed, least = 48 << 20, 4 << 20
+	return (max(limit.Cur, fixed+least) - fixed) / 6
+}()
+
+var errMemory = errors.New("not enough memory for this input")
+
+// readLine returns the next line with its newline, if it has one.
+func readLine(br *bufio.Reader) (string, error) {
+	var line []byte
+	for {
+		part, err := br.ReadSlice('\n')
+		line = append(line, part...)
+		if uint64(len(line)) > maxHeld {
+			return "", errMemory
+		}
+		if err != bufio.ErrBufferFull {
+			return string(line), err
+		}
+	}
+}
+
 // eachLine calls fn with every line, without its newline, until fn returns false.
 func eachLine(r io.Reader, fn func(string) bool) error {
 	br := bufio.NewReader(r)
 	for {
-		line, err := br.ReadString('\n')
+		line, err := readLine(br)
 		if line != "" && !fn(strings.TrimSuffix(line, "\n")) {
 			return nil
 		}
@@ -222,8 +257,21 @@ func eachLine(r io.Reader, fn func(string) bool) error {
 // allLines gathers the lines of every input, for commands that need them all.
 func (c *call) allLines(names []string) ([]string, int) {
 	var out []string
+	held, full := uint64(0), false
 	status := c.eachInput(names, func(_ string, r io.Reader) error {
-		return eachLine(r, func(line string) bool { out = append(out, line); return true })
+		err := eachLine(r, func(line string) bool {
+			held += uint64(len(line)) + 32 // each line also takes some room of its own
+			out = append(out, line)
+			return held <= maxHeld
+		})
+		if held > maxHeld {
+			err = errMemory
+		}
+		full = full || err == errMemory
+		return err
 	})
+	if full {
+		return nil, status // part of the answer would look like all of it
+	}
 	return out, status
 }
